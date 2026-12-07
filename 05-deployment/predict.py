@@ -1,30 +1,37 @@
 import pickle
+import numpy as np
 
-model_file = 'model_C=1.0.bin'
+from flask import Flask, request, jsonify
 
-with open(model_file, 'rb') as f_in:
+model_name = 'model_C=1.0.bin'
+
+def predict_single(customer, dv, model):
+    X = dv.transform([customer])
+    y_pred = model.predict_proba(X)[:, 1]
+    return y_pred[0]
+
+
+with open(model_name, 'rb') as f_in:
     dv, model = pickle.load(f_in)
 
-input = {'gender': 'male',
- 'seniorcitizen': 1,
- 'partner': 'yes',
- 'dependents': 'yes',
- 'phoneservice': 'yes',
- 'multiplelines': 'yes',
- 'internetservice': 'fiber_optic',
- 'onlinesecurity': 'yes',
- 'onlinebackup': 'yes',
- 'deviceprotection': 'no',
- 'techsupport': 'no',
- 'streamingtv': 'no',
- 'streamingmovies': 'no',
- 'contract': 'month-to-month',
- 'paperlessbilling': 'yes',
- 'paymentmethod': 'electronic_check',
- 'tenure': 65,
- 'monthlycharges': 85.75,
- 'totalcharges': 5688.45}
 
-X = dv.transform([input])
-y = model.predict_proba(X)[0, 1]
-print(f"probability to churn: {y}")
+app = Flask('churn')
+
+
+@app.route('/predict', methods=['POST'])
+def predict():
+    customer = request.get_json()
+
+    prediction = predict_single(customer, dv, model)
+    churn = prediction >= 0.5
+    
+    result = {
+        'churn_probability': float(prediction),
+        'churn': bool(churn),
+    }
+
+    return jsonify(result)
+
+
+if __name__ == '__main__':
+    app.run(debug=True, host='0.0.0.0', port=9696)
