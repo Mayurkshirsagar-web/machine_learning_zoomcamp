@@ -1,0 +1,229 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Churn Deployment Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* layout: tabs; request view = nested-box map + inspector side by side */
+:root{--bg:#f3f6f8;--card:#fff;--fg:#14232d;--mute:#586b78;--line:#c9d5dd;--accent:#0b66c3;--hot:#a85a00;--ok:#137a4b;--bad:#b3261e;--code:#eaf0f4;
+--head:'Space Grotesk',system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e171e;--card:#15222b;--fg:#e4edf2;--mute:#95a9b6;--line:#2d414f;--accent:#62b0ff;--hot:#ffb454;--ok:#5fd39b;--bad:#ff8a80;--code:#0b1319;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e171e;--card:#15222b;--fg:#e4edf2;--mute:#95a9b6;--line:#2d414f;--accent:#62b0ff;--hot:#ffb454;--ok:#5fd39b;--bad:#ff8a80;--code:#0b1319;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body)}
+main{max-width:1100px;margin:auto;padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--head);text-wrap:balance;margin:0}
+h1{font-size:28px}h2{font-size:19px;margin:20px 0 8px}h3{font-size:16px}
+p{margin:6px 0;max-width:70ch}.mute{color:var(--mute)}
+button,select,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 12px}
+button{cursor:pointer}button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--card);font-weight:600}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+nav{border-bottom:1px solid var(--line);padding-bottom:10px}
+label{display:flex;gap:6px;align-items:center;color:var(--mute);flex-wrap:wrap}
+input[type=number]{width:80px}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:760px){.split{grid-template-columns:minmax(0,1fr)}}
+.box{border:2px dashed var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.box>b{font:700 13px var(--head);color:var(--mute)}
+.box.solid{border-style:solid;border-color:var(--accent)}
+.node{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:13px var(--mono);cursor:pointer;text-align:left;width:100%;overflow-wrap:anywhere}
+.node small{display:block;font:12px var(--body);color:var(--mute)}
+.node.done{border-color:var(--ok)}
+.node.on{border-color:var(--hot);box-shadow:0 0 0 3px var(--hot)}
+.node.on.back{border-color:var(--ok);box-shadow:0 0 0 3px var(--ok)}
+.node.fail{border-color:var(--bad);box-shadow:0 0 0 3px var(--bad)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+@media(min-width:761px){.panel.stick{position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px)}}
+pre{background:var(--code);padding:10px;border-radius:6px;overflow:auto;font:12px/1.5 var(--mono);margin:8px 0;max-height:340px}
+code{font-family:var(--mono);font-size:.92em}
+.tag{font:600 12px var(--mono);color:var(--hot)}.tag.back{color:var(--ok)}.tag.fail{color:var(--bad)}
+table{border-collapse:collapse;width:100%;min-width:520px}td,th{border-bottom:1px solid var(--line);padding:7px;text-align:left}
+.scroll{overflow-x:auto}
+.layer{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:left;font:12px var(--mono)}
+.layers{display:flex;flex-direction:column-reverse;gap:4px}
+.re{color:var(--hot)}.ca{color:var(--ok)}
+</style>
+<main>
+<h1>Churn Deployment Explorer</h1>
+<p class="mute">ML Zoomcamp module 5. Follow one customer's request into the model and back out, using the real code and the real model weights.</p>
+<nav class="row" id="tabs"></nav>
+
+<section id="v-request">
+<div class="row" id="envs"></div>
+<p id="envnote"></p>
+<div class="row">
+<label>Contract <select id="contract"><option>month-to-month</option><option>one_year</option><option>two_year</option></select></label>
+<label>Internet <select id="internet"><option>dsl</option><option>fiber_optic</option></select></label>
+<label>Tenure (months) <input id="tenure" type="number" min="0" max="72" value="24"></label>
+<label>Break it <select id="bug"></select></label>
+</div>
+<div class="row"><button id="play" aria-pressed="true">▶ Send request</button><button id="prev">◀ Back</button><button id="next">Step ▶</button><span class="mute" id="count"></span></div>
+<div class="split"><div id="map"></div><div class="panel stick" id="info" aria-live="polite"></div></div>
+</section>
+
+<section id="v-build" hidden>
+<h2>Dockerfile → image → container</h2>
+<p>Each instruction adds to the image, bottom to top. Click one to see what exists inside at that point.</p>
+<div class="row"><span class="mute">I just edited:</span><span id="edits" class="row" style="margin:0"></span></div>
+<p id="cachemsg"></p>
+<div class="split"><div class="layers" id="layers"></div><div class="panel" id="layerinfo"></div></div>
+<h2>Image vs container</h2>
+<p><b>Image</b> is the frozen package you build once. <b>Container</b> is a running copy of it. One image can start many containers.</p>
+<pre>docker build -t churn-prediction .                     # Dockerfile → image
+docker run -it -p 9696:9696 churn-prediction:latest    # image → container
+docker ps                                              # list running containers
+docker run -it --entrypoint=bash churn-prediction      # look around inside</pre>
+</section>
+
+<section id="v-envs" hidden>
+<h2>What travels with your app?</h2>
+<p>Every stage removes one "works on my machine" problem.</p>
+<div class="scroll"><table id="matrix"></table></div>
+<h2>Locked versions inside this project</h2>
+<pre>python 3.8.12 (from the base image)
+scikit-learn 0.24.2   numpy 1.21.2   scipy 1.7.1
+flask 2.0.1           werkzeug 2.0.1  gunicorn 20.1.0</pre>
+<h2>Before the service exists: training</h2>
+<pre>data-week-3.csv ─▶ train.py ─▶ model_C=1.0.bin  (DictVectorizer + LogisticRegression)
+                                     │
+                    predict.py loads it once at startup</pre>
+<p>Training runs once. Serving only reads the file. Never unpickle a file you don't trust, because loading it can run code.</p>
+<h2>Things the lessons can trip you on</h2>
+<p><b>EXPOSE doesn't open a port.</b> It is a note. <code>-p</code> does the publishing.</p>
+<p><b>Dev server "single-threaded":</b> lesson 4 says this, but Flask has been threaded by default since 1.0. The real reason to skip it in production is that it isn't built for security, stability or load.</p>
+<p><b>gunicorn defaults to 1 sync worker</b>, so it handles one request at a time. Add <code>--workers=4</code> for more.</p>
+<p><b>AWS bills you</b> while the environment is up, and its URL is public. Run <code>eb terminate churn-serving-env</code> when done.</p>
+</section>
+</main>
+<script>
+const M={"names": ["contract=month-to-month", "contract=one_year", "contract=two_year", "dependents=no", "dependents=yes", "deviceprotection=no", "deviceprotection=no_internet_service", "deviceprotection=yes", "gender=female", "gender=male", "internetservice=dsl", "internetservice=fiber_optic", "internetservice=no", "monthlycharges", "multiplelines=no", "multiplelines=no_phone_service", "multiplelines=yes", "onlinebackup=no", "onlinebackup=no_internet_service", "onlinebackup=yes", "onlinesecurity=no", "onlinesecurity=no_internet_service", "onlinesecurity=yes", "paperlessbilling=no", "paperlessbilling=yes", "partner=no", "partner=yes", "paymentmethod=bank_transfer_(automatic)", "paymentmethod=credit_card_(automatic)", "paymentmethod=electronic_check", "paymentmethod=mailed_check", "phoneservice=no", "phoneservice=yes", "seniorcitizen", "streamingmovies=no", "streamingmovies=no_internet_service", "streamingmovies=yes", "streamingtv=no", "streamingtv=no_internet_service", "streamingtv=yes", "techsupport=no", "techsupport=no_internet_service", "techsupport=yes", "tenure", "totalcharges"], "w": [0.26777347244214417, -0.15275665071756753, -0.23827869190451728, 0.029358312927623545, -0.15262018310764286, 0.06611532500613997, -0.09154125426574261, -0.09783594092037359, -0.052001500555559584, -0.07126036962437438, -0.29765895444457185, 0.26593833853016385, -0.09154125426574261, 0.0036166183361785714, -0.2210607994473662, 0.03202844693361387, 0.06577048233377729, 0.08904651483776599, -0.09154125426574261, -0.12076713075201756, 0.23170037557427278, -0.09154125426574261, -0.2634209914885286, -0.26862150553638686, 0.14535963535653776, -0.06696204970001506, -0.056299820479944696, -0.08588147377240767, -0.10503274671781991, 0.260906991707371, -0.19325464139707285, 0.03202844693361387, -0.15529031711355926, 0.1786129276462651, -0.09613091892397603, -0.09154125426574261, 0.06441030300973681, -0.05965416869046601, -0.09154125426574261, 0.02793355277624258, 0.24845348582126633, -0.09154125426574261, -0.2801741017355805, -0.0664011168353242, 0.000349850026680408], "b": -0.12361673722383126};
+const $=id=>document.getElementById(id);
+const base={gender:"female",seniorcitizen:0,partner:"yes",dependents:"no",phoneservice:"no",multiplelines:"no_phone_service",internetservice:"dsl",onlinesecurity:"no",onlinebackup:"yes",deviceprotection:"no",techsupport:"no",streamingtv:"no",streamingmovies:"no",contract:"month-to-month",paperlessbilling:"yes",paymentmethod:"electronic_check",tenure:24,monthlycharges:29.85,totalcharges:716.4};
+function score(){
+  const t=Math.max(0,+$('tenure').value||0);
+  const c={...base,contract:$('contract').value,internetservice:$('internet').value,tenure:t,totalcharges:+(t*29.85).toFixed(2)};
+  const X=M.names.map(n=>{const [k,v]=n.split('=');return v===undefined?c[k]:+(c[k]===v)});
+  const z=X.reduce((s,x,i)=>s+x*M.w[i],M.b);
+  return {c,X,z,p:1/(1+Math.exp(-z))};
+}
+const ENV={
+ dev:{name:"1. Flask dev",url:"http://localhost:9696/predict",cmd:"python predict.py",note:"Your laptop, your system Python, Flask's built-in server. Fine for testing only."},
+ pipenv:{name:"2. Pipenv + gunicorn",url:"http://localhost:9696/predict",cmd:"pipenv run gunicorn --bind localhost:9696 predict:app",note:"Same laptop, but libraries are isolated and version-locked, and gunicorn is the server."},
+ docker:{name:"3. Docker",url:"http://localhost:9696/predict",cmd:"docker run -it -p 9696:9696 churn-prediction:latest",note:"Python, libraries, code and model are all inside a container. Your laptop only forwards a port."},
+ aws:{name:"4. AWS cloud",url:"http://<your-env>.elasticbeanstalk.com/predict",cmd:"eb create churn-serving-env",note:"The same container, now on AWS machines. Anyone with the URL can call it."}};
+const BUGS={none:["Nothing (happy path)",null],down:["Server not started","dev pipenv docker aws"],nop:["Forgot -p 9696:9696","docker"],lo:["Bound to 127.0.0.1 inside container","docker"],get:["Sent GET instead of POST","dev pipenv docker aws"],path:["Wrong URL path /predic","dev pipenv docker aws"]};
+let env='docker',i=0,timer=null,steps=[];
+const J=o=>JSON.stringify(o,null,2);
+function build(){
+  const bug=$('bug').value,e=ENV[env],r=score(),dock=env==='docker'||env==='aws';
+  const server=env==='dev'?'Flask dev server':'gunicorn';
+  const res={churn:r.p>=.5,churn_probability:r.p};
+  const method=bug==='get'?'GET':'POST', path=bug==='path'?'/predic':'/predict';
+  const s=[];
+  const add=(id,title,text,data,back)=>s.push({id,title,text,data,back});
+  add('client','Client builds the request',"The marketing service (here predict-test.py) turns a Python dict into JSON text.",`${method} ${path} HTTP/1.1\nHost: ${e.url.split('/')[2]}\nContent-Type: application/json\n\n${J(r.c)}`);
+  if(env==='aws')add('eb','Elastic Beanstalk receives it',"It listens on standard HTTP port 80 on a public URL and forwards to a container. With more traffic it can run more instances.",`public :80  ──▶  container :9696`);
+  if(env==='docker')add('port','Host port 9696',"The container has its own private network. -p connects a door on your laptop to a door in the container.",`-p 9696:9696\n   │    └ port inside the container\n   └ port on your machine`);
+  add('server',server+' accepts the connection',env==='dev'?"The development server reads the raw HTTP and calls your app.":"gunicorn handles the networking and calls the Flask object through WSGI. predict:app means file predict.py, variable app.",env==='dev'?e.cmd:dock?'gunicorn --bind=0.0.0.0:9696 predict:app':e.cmd);
+  add('route','Flask matches the route',"Flask checks the path and method, then runs predict().",`@app.route('/predict', methods=['POST'])\ndef predict():`);
+  add('json','JSON → Python dict',"The body text becomes a dictionary again.",`customer = request.get_json()\n\ncustomer['contract']  # '${r.c.contract}'\ncustomer['tenure']    # ${r.c.tenure}`);
+  add('dv','DictVectorizer → 45 numbers',"The model only understands numbers. Text values become 0/1 columns, numeric values pass through.",`X = dv.transform([customer])   # shape (1, 45)\n\n`+M.names.map((n,k)=>`${n.padEnd(40)} ${r.X[k]}`).join('\n'));
+  add('model','Model scores it',"Logistic regression: multiply each number by its learned weight, add them up, squash into 0 to 1.",`score = bias + Σ weight × value = ${r.z.toFixed(4)}\nprobability = 1 / (1 + e^-score) = ${r.p.toFixed(4)}\nchurn = probability >= 0.5  →  ${res.churn?'True':'False'}`);
+  add('json','Dict → JSON response',"NumPy types are cast to float and bool first, because JSON can't encode NumPy values.",`return jsonify(result)\n\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n${J(res)}`,1);
+  add('server',server+' sends bytes back',"The response leaves through the same connection the request came in on.","200 OK",1);
+  if(env==='aws')add('eb','Elastic Beanstalk relays it',"Back out through the public URL.","container ──▶ EB ──▶ client",1);
+  if(env==='docker')add('port','Back through the port mapping',"Docker carries the bytes from the container to your machine.","container :9696 ──▶ host :9696",1);
+  add('client','Client acts on the answer',"The business logic lives here, outside the model service.",`print(response)\n${J(res)}\n\n${res.churn?'sending promo email to xyz-123':'not sending promo email to xyz-123'}`,1);
+  if(bug!=='none'){
+    const F={down:['client','Connection refused',"Nothing is listening on that port, so the request never reaches any code.",env==='aws'?"On AWS you'd typically get a 502/503 from the front door instead. Check: eb logs":"requests.exceptions.ConnectionError\nFix: "+e.cmd],
+      nop:['port','Connection refused',"The container is running fine, but no door on your laptop leads into it.","Fix: add -p 9696:9696 to docker run"],
+      lo:['server','Connection reset / empty reply',"127.0.0.1 inside a container means the container itself. Traffic forwarded from outside arrives on another interface and finds nobody.","Fix: --bind=0.0.0.0:9696"],
+      get:['route','405 Method Not Allowed',"The path exists but only accepts POST. Opening the URL in a browser does exactly this.","Fix: requests.post(url, json=customer)"],
+      path:['route','404 Not Found',"The server is up, but no route has that path.","Fix: use /predict"]}[bug];
+    let at=s.findIndex(x=>x.id===F[0]);
+    if(bug==='down'&&env==='aws')at=s.findIndex(x=>x.id==='eb');
+    const id=bug==='down'&&env==='aws'?'eb':F[0];
+    s.length=bug==='down'&&env!=='aws'?1:at;
+    s.push({id,title:bug==='down'&&env==='aws'?'502 / 503 from Elastic Beanstalk':F[1],text:F[2],data:F[3],fail:1});
+  }
+  steps=s;
+}
+const node=(id,t,sub)=>`<button class="node" data-id="${id}">${t}<small>${sub}</small></button>`;
+function drawMap(){
+  const dock=env==='docker'||env==='aws';
+  let app=node('server',env==='dev'?'Flask dev server :9696':'gunicorn :9696','handles HTTP')+`<div class="box"><b>predict.py (Flask app)</b>${node('route','@app.route /predict','picks the function')}${node('json','get_json() / jsonify()','JSON ⇄ dict')}${node('dv','dv.transform','dict → numbers')}${node('model','model.predict_proba','numbers → probability')}<span class="mute">model_C=1.0.bin, loaded once at startup</span></div>`;
+  if(env==='pipenv')app=`<div class="box solid"><b>Pipenv virtual environment (locked libraries)</b>${app}</div>`;
+  if(dock)app=`<div class="box solid"><b>Docker container: Debian slim + Python 3.8.12 + /app</b>${app}</div>`;
+  if(env==='docker')app=node('port','host :9696 → container :9696','port mapping')+app;
+  let host=`<div class="box"><b>${env==='aws'?'AWS machine (EC2) running Docker':'Your laptop'}</b>${app}</div>`;
+  if(env==='aws')host=`<div class="box"><b>AWS Elastic Beanstalk environment</b>${node('eb','public URL, port 80','load balancing and scaling')}${host}</div>`;
+  $('map').innerHTML=`<div class="box" style="border:0;padding:0">${node('client','Client: marketing service',ENV[env].url.replace(/</g,'&lt;').replace(/>/g,'&gt;'))}${host}</div>`;
+}
+function show(){
+  const s=steps[i],kind=s.fail?'fail':s.back?'back':'';
+  document.querySelectorAll('#map .node').forEach(n=>{
+    n.classList.remove('on','done','back','fail');
+    if(steps.slice(0,i).some(x=>x.id===n.dataset.id))n.classList.add('done');
+    if(n.dataset.id===s.id){n.classList.add(s.fail?'fail':'on');if(s.back)n.classList.add('back')}
+  });
+  $('info').innerHTML=`<div class="tag ${kind}">${s.fail?'✕ FAILED':s.back?'◀ RESPONSE':'REQUEST ▶'}</div><h3></h3><p></p><pre></pre>`;
+  $('info').querySelector('h3').textContent=s.title;$('info').querySelector('p').textContent=s.text;$('info').querySelector('pre').textContent=s.data;
+  $('count').textContent=`step ${i+1} of ${steps.length}`;
+}
+const stop=()=>{clearInterval(timer);timer=null;$('play').textContent='▶ Send request'};
+function reset(){
+  stop();
+  $('envs').innerHTML=Object.entries(ENV).map(([k,v])=>`<button data-env="${k}" aria-pressed="${k===env}">${v.name}</button>`).join('');
+  $('envnote').textContent=ENV[env].note+'  Start it with: '+ENV[env].cmd;
+  const cur=$('bug').value;
+  $('bug').innerHTML=Object.entries(BUGS).filter(([k,v])=>!v[1]||v[1].split(' ').includes(env)).map(([k,v])=>`<option value="${k}">${v[0]}</option>`).join('');
+  if([...$('bug').options].some(o=>o.value===cur))$('bug').value=cur;
+  i=0;build();drawMap();show();
+}
+$('envs').onclick=e=>{const k=e.target.dataset.env;if(k){env=k;reset()}};
+['contract','internet','tenure','bug'].forEach(id=>$(id).addEventListener('input',()=>{stop();i=0;build();show()}));
+$('next').onclick=()=>{stop();i=Math.min(i+1,steps.length-1);show()};
+$('prev').onclick=()=>{stop();i=Math.max(i-1,0);show()};
+$('play').onclick=()=>{if(timer)return stop();i=0;show();$('play').textContent='❚❚ Pause';timer=setInterval(()=>{if(i>=steps.length-1)return stop();i++;show()},1800)};
+$('map').onclick=e=>{const n=e.target.closest('.node');if(!n)return;const k=steps.findIndex(s=>s.id===n.dataset.id);if(k>=0){stop();i=k;show()}};
+
+const L=[
+ ['FROM python:3.8.12-slim','Start from a ready-made minimal Debian with Python.','/usr/local/bin/python  (3.8.12)\n/app does not exist yet'],
+ ['RUN pip install pipenv','Install the tool that reads the lock file.','+ pipenv'],
+ ['WORKDIR /app','Create /app and work from there.','/app/   (empty)'],
+ ['COPY Pipfile Pipfile.lock ./','Copy only the dependency lists first. This is what makes caching work.','/app/Pipfile\n/app/Pipfile.lock'],
+ ['RUN pipenv install --system --deploy','Install locked versions into the container\'s Python. No virtualenv needed since the container is already isolated. --deploy fails if the lock is out of date.','+ flask, gunicorn, scikit-learn 0.24.2, numpy, scipy'],
+ ['COPY predict.py model_C=1.0.bin ./','Copy your code and model last, since they change most.','/app/predict.py\n/app/model_C=1.0.bin'],
+ ['EXPOSE 9696','Documents the port. It does not publish it.','(no new files)'],
+ ['ENTRYPOINT gunicorn --bind=0.0.0.0:9696 predict:app','The command that runs when a container starts. It does not run during the build.','process at start: gunicorn → predict:app']];
+const ED={none:["nothing",99],code:["predict.py or model",5],deps:["Pipfile.lock",3]};
+let edit='none',sel=0;
+function layers(){
+  const from=ED[edit][1];
+  $('edits').innerHTML=Object.entries(ED).map(([k,v])=>`<button data-e="${k}" aria-pressed="${k===edit}">${v[0]}</button>`).join('');
+  $('layers').innerHTML=L.map((l,k)=>`<button class="layer" data-k="${k}" aria-pressed="${k===sel}"><span>${l[0]}</span><span>${k>=from?'rebuilt':'cached'}</span></button>`).join('');
+  $('cachemsg').textContent=edit==='none'?'Nothing changed, so a rebuild reuses every step from cache.':edit==='code'?'Only the steps from your code COPY upward rerun. The slow library install stays cached, so the rebuild is fast.':'Dependencies changed, so everything from that COPY upward reruns, including the slow install.';
+  $('layerinfo').innerHTML=`<h3>Step ${sel+1} of ${L.length}</h3><p></p><pre></pre>`;
+  $('layerinfo').querySelector('p').textContent=L[sel][1];
+  $('layerinfo').querySelector('pre').textContent=L.slice(0,sel+1).map(l=>l[2]).filter(x=>x!=='(no new files)').join('\n');
+}
+$('edits').onclick=e=>{if(e.target.dataset.e){edit=e.target.dataset.e;layers()}};
+$('layers').onclick=e=>{const b=e.target.closest('[data-k]');if(b){sel=+b.dataset.k;layers()}};
+
+const y='✓ fixed',n='✗ your machine';
+$('matrix').innerHTML='<tr><th>Stage</th><th>Library versions</th><th>Python + OS</th><th>Reachable by others</th></tr>'+[['Flask dev',n,n,'only your network'],['Pipenv + gunicorn',y,n,'only your machine (localhost)'],['Docker',y,y,'your network, via -p'],['AWS Elastic Beanstalk',y,y,'✓ the internet']].map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+
+const V={request:'Follow a request',build:'Build the container',envs:'Compare environments'};
+function route(){
+  const h=V[location.hash.slice(1)]?location.hash.slice(1):'request';
+  for(const k in V)$('v-'+k).hidden=k!==h;
+  $('tabs').innerHTML=Object.entries(V).map(([k,v])=>`<button data-v="${k}" aria-pressed="${k===h}">${v}</button>`).join('');
+  stop();
+}
+let view;
+$('tabs').onclick=e=>{const v=e.target.dataset.v;if(v){location.hash=v}};
+addEventListener('hashchange',route);
+route();reset();layers();
+</script>
+
+</body></html>
